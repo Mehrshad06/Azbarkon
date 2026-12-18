@@ -1,5 +1,7 @@
 package com.arsalandalvand.azbarkon
 
+import androidx.activity.compose.BackHandler
+import androidx.room.withTransaction
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -12,7 +14,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.arsalandalvand.azbarkon.ui.theme.AzbarkonTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -133,45 +134,47 @@ class MainActivity : ComponentActivity() {
             }
 
             AzbarkonTheme(darkTheme = isDarkTheme) {
-                var poemList by remember { mutableStateOf(listOf<Beyt>()) }
+                val poemList by remember { beytDao.observeAll() }.collectAsState(initial = emptyList())
+                val progress by remember { db.reviewDao().observe() }.collectAsState(initial = emptyList())
+                val reviews = remember(progress) { progress.associateBy { it.beytId } }
                 var currentScreen by remember { mutableStateOf(AppDestinations.HOME.route) }
                 val scope = rememberCoroutineScope()
 
                 // تغییر مهم: نوع داده انتخابی باید NoteWithTags باشد نه Note خالی
                 var selectedNoteWithTags by remember { mutableStateOf<NoteWithTags?>(null) }
 
-                val allTags by tagDao.getAllTags().collectAsState(initial = emptyList())
+                val allTags by remember { tagDao.getAllTags() }.collectAsState(initial = emptyList())
 
                 // --- اکشن‌های مربوط به ابیات (بدون تغییر) ---
                 val loadTagsAction: suspend (Int) -> List<Long> = { beytId -> tagDao.getTagIdsForBeyt(beytId) }
                 val createTagAction: (String, Long?) -> Unit = { title, parentId -> scope.launch(Dispatchers.IO) { tagDao.insertTag(Tag(title = title, parentId = parentId)) } }
 
                 val addPoemAction: (String, String, Int, String, String, String, String, String, String, List<Long>) -> Unit = { b1, b2, k, sT, eT, wDays, sD, eD, shVal, selectedTags ->
-                    scope.launch(Dispatchers.IO) {
+                    scope.launch(Dispatchers.IO) { db.withTransaction {
                         val newBeytId = beytDao.insertBeyt(Beyt(beyt1 = b1, beyt2 = b2, kind = k, startT = sT, endT = eT, weekDays = wDays, startD = sD, endD = eD, sh = shVal, repeat = "1")).toInt()
                         selectedTags.forEach { tagId -> tagDao.insertBeytTagCrossRef(BeytTagCrossRef(newBeytId, tagId)) }
-                        reloadServiceData(); val updated = beytDao.getAllBeyts(); withContext(Dispatchers.Main) { poemList = updated }
+                    }
                     }
                 }
 
                 val editPoemAction: (Beyt, String, String, Int, String, String, String, String, String, String, List<Long>) -> Unit = { oldBeyt, b1, b2, k, sT, eT, wDays, sD, eD, shVal, selectedTagIds ->
-                    scope.launch(Dispatchers.IO) {
+                    scope.launch(Dispatchers.IO) { db.withTransaction {
                         beytDao.updateBeyt(oldBeyt.copy(beyt1 = b1, beyt2 = b2, kind = k, startT = sT, endT = eT, weekDays = wDays, startD = sD, endD = eD, sh = shVal))
                         oldBeyt.id?.let { bId -> tagDao.clearTagsForBeyt(bId); selectedTagIds.forEach { tagId -> tagDao.insertBeytTagCrossRef(BeytTagCrossRef(bId, tagId)) } }
-                        reloadServiceData(); val updated = beytDao.getAllBeyts(); withContext(Dispatchers.Main) { poemList = updated }
+                    }
                     }
                 }
 
                 val deletePoemAction: (Beyt) -> Unit = { beytToDelete ->
-                    scope.launch(Dispatchers.IO) { beytDao.deleteBeyt(beytToDelete); reloadServiceData(); val updated = beytDao.getAllBeyts(); withContext(Dispatchers.Main) { poemList = updated } }
+                    scope.launch(Dispatchers.IO) { beytDao.deleteBeyt(beytToDelete);  }
                 }
 
                 val memorizeAction: (Beyt) -> Unit = { beyt ->
-                    scope.launch(Dispatchers.IO) { beytDao.updateBeyt(beyt.copy(kind = 5)); reloadServiceData(); val updated = beytDao.getAllBeyts(); withContext(Dispatchers.Main) { poemList = updated } }
+                    scope.launch(Dispatchers.IO) { beytDao.updateBeyt(beyt.copy(kind = 5));  }
                 }
 
                 LaunchedEffect(Unit) {
-                    scope.launch(Dispatchers.IO) { val list = beytDao.getAllBeyts(); withContext(Dispatchers.Main) { poemList = list } }
+
                     checkServiceState(settings.isNotificationEnabled)
                 }
 
@@ -199,6 +202,13 @@ class MainActivity : ComponentActivity() {
                 // *** مدیریت صفحات ***
                 // ----------------------------------------------------
 
+                BackHandler(currentScreen != "home") {
+                    currentScreen = when (currentScreen) {
+                        "note_detail" -> "notes_list"
+                        "notes_list", "tags", "settings" -> "profile"
+                        else -> "home"
+                    }
+                }
                 if (currentScreen == "settings") {
                     SettingsScreen(
                         onBack = { currentScreen = AppDestinations.HOME.route },
@@ -211,7 +221,7 @@ class MainActivity : ComponentActivity() {
                         viewModel = noteViewModel,
                         noteIdToEdit = selectedNoteWithTags?.note?.id, // آیدی یادداشت برای ویرایش
                         existingNote = selectedNoteWithTags, // آبجکت کامل برای نمایش تگ‌ها
-                        onBack = { currentScreen = AppDestinations.MY_POEMS.route }
+                        onBack = { currentScreen = "notes_list" }
                     )
                 } else {
                     // نمایش صفحه اصلی با نوار ناوبری
@@ -262,22 +272,33 @@ class MainActivity : ComponentActivity() {
                                     selectedNoteWithTags = noteWithTags // ست کردن یادداشت برای ویرایش
                                     currentScreen = "note_detail"
                                 },
-                                onBack = { /* در تب اصلی بک نداریم */ }
+                                onBack = { currentScreen = "profile" }
                             )
+                        },
+                        contentPractice = {
+                            PracticeScreen(poemList, reviews, db.reviewDao()) { currentScreen = "suggestions" }
+                        },
+                        contentProfile = {
+                            ProfileScreen(db, poemList, reviews) { currentScreen = it }
                         },
                         contentSuggestions = {
-                            SuggestionScreen(
-                                onBack = { /* در تب اصلی بک نداریم */ },
-                                onAddPoem = { beyt -> scope.launch(Dispatchers.IO) { beytDao.insertBeyt(beyt); reloadServiceData(); val updated = beytDao.getAllBeyts(); withContext(Dispatchers.Main) { poemList = updated } } }
-                            )
+                            SuggestionScreen(poemList) { beyt ->
+                                scope.launch(Dispatchers.IO) {
+                                    db.withTransaction {
+                                        if (beytDao.getAllBeyts().none {
+                                            it.beyt1.searchKey() == beyt.beyt1.searchKey() &&
+                                                it.beyt2.searchKey() == beyt.beyt2.searchKey()
+                                        }) beytDao.insertBeyt(beyt)
+                                    }
+                                }
+                            }
                         },
-                        // *** اضافه کردن این خط جدید ***
                         contentTagManager = {
                             TagManagerScreen(
                                 viewModel = tagViewModel,
                                 onBack = {
                                     // اگر کاربر در تب تگ دکمه بازگشت زد، برود به خانه
-                                    currentScreen = AppDestinations.HOME.route
+                                    currentScreen = "profile"
                                 }
                             )
                         }
@@ -285,12 +306,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    private fun reloadServiceData() {
-        val intent = Intent(this, PoemForegroundService::class.java)
-        intent.action = PoemForegroundService.ACTION_RELOAD_DATA
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) { startForegroundService(intent) } else { startService(intent) }
     }
 
     private fun checkServiceState(isEnabled: Boolean) {

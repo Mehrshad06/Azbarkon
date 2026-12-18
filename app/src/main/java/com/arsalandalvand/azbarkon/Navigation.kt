@@ -1,16 +1,8 @@
 package com.arsalandalvand.azbarkon
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Folder // ایمپورت آیکون توپر
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LibraryBooks
-import androidx.compose.material.icons.filled.TipsAndUpdates
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Folder // ایمپورت آیکون توخالی
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.TipsAndUpdates
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -25,13 +17,11 @@ enum class AppDestinations(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 ) {
-    HOME("home", "خانه", Icons.Filled.Home, Icons.Outlined.Home),
+    HOME("home", "امروز", Icons.Filled.Home, Icons.Outlined.Home),
     ALL_POEMS("all_poems", "گنجینه", Icons.Filled.LibraryBooks, Icons.Outlined.LibraryBooks),
-    // تب جدید مدیریت تگ‌ها
-    TAGS("tags", "دسته‌ها", Icons.Filled.Folder, Icons.Outlined.Folder),
-
-    MY_POEMS("notes_list", "نوشتار", Icons.Filled.EditNote, Icons.Outlined.EditNote),
-    SUGGESTIONS("suggestions", "پیشنهاد", Icons.Filled.TipsAndUpdates, Icons.Outlined.TipsAndUpdates)
+    PRACTICE("practice", "تمرین", Icons.Filled.School, Icons.Outlined.School),
+    SUGGESTIONS("suggestions", "کشف", Icons.Filled.Explore, Icons.Outlined.Explore),
+    PROFILE("profile", "من", Icons.Filled.Person, Icons.Outlined.Person)
 }
 
 @Composable
@@ -43,8 +33,9 @@ fun AppBottomNavigation(
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 8.dp
     ) {
-        AppDestinations.values().forEach { screen ->
-            val isSelected = currentScreen == screen.route
+        AppDestinations.entries.forEach { screen ->
+            val isSelected = currentScreen == screen.route ||
+                (screen == AppDestinations.PROFILE && currentScreen in listOf("tags", "notes_list"))
 
             NavigationBarItem(
                 icon = {

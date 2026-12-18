@@ -57,6 +57,8 @@ fun MainScreenContainer(
     onMemorizePoem: (Beyt) -> Unit,
     onOpenSettings: () -> Unit,
     // محتواهای صفحات دیگر (که بعداً طراحی می‌کنیم)
+    contentPractice: @Composable () -> Unit,
+    contentProfile: @Composable () -> Unit,
     contentAllPoems: @Composable () -> Unit,
     contentMyNotes: @Composable () -> Unit,
     contentSuggestions: @Composable () -> Unit,
@@ -108,10 +110,12 @@ fun MainScreenContainer(
                                 onRequestWidget = onRequestWidget
                             )
                         }
+                        AppDestinations.PRACTICE.route -> contentPractice()
+                        AppDestinations.PROFILE.route -> contentProfile()
                         AppDestinations.ALL_POEMS.route -> contentAllPoems()
-                        AppDestinations.MY_POEMS.route -> contentMyNotes()
+                        "notes_list" -> contentMyNotes()
                         AppDestinations.SUGGESTIONS.route -> contentSuggestions()
-                        AppDestinations.TAGS.route -> contentTagManager()
+                        "tags" -> contentTagManager()
                         else -> { /* هندل کردن صفحات فرعی مثل settings یا detail */ }
                     }
                 }
@@ -141,7 +145,7 @@ fun HomeContent(
     hasWidget: Boolean,
     onRequestWidget: () -> Unit
 ) {
-    var selectedDate by remember { mutableStateOf(PersianDate()) }
+    var selectedDate by remember(rememberDay()) { mutableStateOf(PersianDate()) }
     val isToday = remember(selectedDate) {
         val today = PersianDate()
         selectedDate.shYear == today.shYear &&
@@ -168,25 +172,8 @@ fun HomeContent(
     var showWidgetPromo by remember { mutableStateOf(true) }
 
     val todayBeyts = remember(beyts, selectedDate) {
-        val dateStr = "${selectedDate.shYear}/${String.format("%02d", selectedDate.shMonth)}/${String.format("%02d", selectedDate.shDay)}"
-        val dayOfWeekIndex = selectedDate.dayOfWeek()
-
-        beyts.filter { beyt ->
-            if (beyt.kind == 5) return@filter false
-            when (beyt.kind) {
-                1 -> true
-                2 -> beyt.weekDays.getOrElse(dayOfWeekIndex) { '0' } == '1'
-                3 -> {
-                    val dayInMonth = beyt.startD.takeLast(2)
-                    val selectedDay = String.format("%02d", selectedDate.shDay)
-                    dayInMonth == selectedDay
-                }
-                4 -> {
-                    beyt.startD <= dateStr && dateStr <= beyt.endD && beyt.weekDays.getOrElse(dayOfWeekIndex) { '0' } == '1'
-                }
-                else -> false
-            }
-        }
+        val day = selectedDate.shYear * 10000 + selectedDate.shMonth * 100 + selectedDate.shDay
+        beyts.filter { it.scheduled(day, selectedDate.dayOfWeek()) }
     }
 
     Scaffold(

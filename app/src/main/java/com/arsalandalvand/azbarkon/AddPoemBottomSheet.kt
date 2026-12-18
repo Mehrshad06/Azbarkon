@@ -75,7 +75,7 @@ fun AddPoemBottomSheet(
             }
         }
 
-        var selectedKind by remember { mutableIntStateOf(existingBeyt?.kind ?: 1) }
+        var selectedKind by remember { mutableIntStateOf(existingBeyt?.kind?.takeIf { it in 1..4 } ?: 1) }
         var startT by remember { mutableStateOf(existingBeyt?.startT ?: defaultStartT) }
         var endT by remember { mutableStateOf(existingBeyt?.endT ?: defaultEndT) }
 
@@ -135,10 +135,16 @@ fun AddPoemBottomSheet(
                     fontWeight = FontWeight.Bold
                 )
                 Button(
+                    enabled = beyt1.isNotBlank() && beyt2.isNotBlank() &&
+                        (isMemorized || !isVisible || when (selectedKind) {
+                            2 -> '1' in weekDays
+                            4 -> (startD.dayKey() ?: Int.MAX_VALUE) <= (endD.dayKey() ?: 0)
+                            else -> true
+                        }),
                     onClick = {
                         val finalKind = if (isMemorized) 5 else selectedKind
                         val finalSh = if (isVisible) "1" else "0"
-                        onConfirm(beyt1, beyt2, finalKind, startT, endT, weekDays, startD, endD, finalSh, selectedTags.toList())
+                        onConfirm(beyt1.trim(), beyt2.trim(), finalKind, startT, endT, weekDays, startD, endD, finalSh, selectedTags.toList())
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {

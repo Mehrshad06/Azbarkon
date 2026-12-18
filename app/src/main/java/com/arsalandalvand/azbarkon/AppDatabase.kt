@@ -8,15 +8,18 @@ import androidx.room.RoomDatabase // وارد کردن کلاس پایه RoomDat
 // تعریف پایگاه داده با انوتیشن @Database
 // entities: لیستی از کلاس‌هایی که به عنوان جدول در پایگاه داده استفاده می‌شوند
 // تغییر مهم: NoteTagCrossRef به لیست زیر اضافه شد تا جدول رابط یادداشت و تگ ساخته شود
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
 @Database(
     entities = [
         Beyt::class,
         Note::class,
         Tag::class,
         BeytTagCrossRef::class,
-        NoteTagCrossRef::class // اضافه شدن کلاس رابط جدید
+        NoteTagCrossRef::class, Review::class // اضافه شدن کلاس رابط جدید
     ],
-    version = 4, // نسخه پایگاه داده از 3 به 4 تغییر کرد (چون جدول جدید اضافه شده)
+    version = 5, // نسخه پایگاه داده از 3 به 4 تغییر کرد (چون جدول جدید اضافه شده)
     exportSchema = false
 )
 abstract class AppDatabase :
@@ -34,7 +37,23 @@ abstract class AppDatabase :
     abstract fun tagDao(): TagDao
 
     // Companion object برای تعریف متدها و متغیرهای استاتیک
+    abstract fun reviewDao(): ReviewDao
+
     companion object {
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS reviews (
+                        beytId INTEGER NOT NULL PRIMARY KEY,
+                        box INTEGER NOT NULL, due INTEGER NOT NULL,
+                        attempts INTEGER NOT NULL, correct INTEGER NOT NULL,
+                        meaning TEXT NOT NULL,
+                        FOREIGN KEY(beytId) REFERENCES beyts(id) ON DELETE CASCADE
+                    )
+                """.trimIndent())
+            }
+        }
+
         // @Volatile: تضمین می‌کند که مقدار INSTANCE همیشه از حافظه اصلی خوانده شود
         // و در همه thread ها یکسان باشد
         @Volatile
@@ -48,6 +67,7 @@ abstract class AppDatabase :
             return INSTANCE
                 ?: synchronized(this) { // بلوک synchronized برای جلوگیری از ساخته شدن همزمان چند نمونه در thread های مختلف
                     // ساخت نمونه جدید از پایگاه داده با استفاده از Room.databaseBuilder
+                    INSTANCE?.let { return it }
                     val instance = Room.databaseBuilder(
                         context.applicationContext, // Context برنامه
                         AppDatabase::class.java, // کلاس پایگاه داده
@@ -55,7 +75,7 @@ abstract class AppDatabase :
                     )
                         // در صورت تغییر نسخه دیتابیس، داده‌های قبلی پاک می‌شوند و دیتابیس از نو ساخته می‌شود
                         // این برای مرحله توسعه مناسب است تا با تغییر ورژن به ارور نخورید
-                        .fallbackToDestructiveMigration()
+                        .addMigrations(MIGRATION_4_5)
                         .build() // ساخت نهایی پایگاه داده
                     INSTANCE = instance // ذخیره نمونه ساخته شده در متغیر INSTANCE
                     instance // برگرداندن نمونه ساخته شده
